@@ -3,6 +3,7 @@
 [English](README.md) | [中文](README.zh-CN.md)
 
 [![npm version](https://img.shields.io/npm/v/@ranui/preview.svg)](https://www.npmjs.com/package/@ranui/preview)
+[![npm downloads](https://img.shields.io/npm/dt/@ranui/preview.svg)](https://www.npmjs.com/package/@ranui/preview)
 [![CI](https://github.com/ranuts/fileview/actions/workflows/ci.yml/badge.svg)](https://github.com/ranuts/fileview/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
