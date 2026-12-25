@@ -39,11 +39,12 @@ r-preview:focus-visible {
 
   .r-preview-loading {
     position: absolute;
-    inset: 52px 0 0;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
+    z-index: 2;
 
     &-card {
       width: min(360px, calc(100vw - 48px));
@@ -363,6 +364,7 @@ r-preview:focus-visible {
   }
 
   .r-preview-contain {
+    position: relative;
     flex: 1;
     min-height: 0;
     width: 100%;
@@ -467,10 +469,6 @@ r-preview:focus-visible {
 
 @media (max-width: 640px) {
   .r-preview-mask {
-    .r-preview-loading {
-      inset: 48px 0 0;
-    }
-
     .r-preview-options {
       height: 48px;
       padding: 0 4px 0 12px;

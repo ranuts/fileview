@@ -120,6 +120,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       canvas.width = Math.max(1, Math.floor(viewport.width * density));
       canvas.height = Math.max(1, Math.floor(viewport.height * density));
       canvas.dataset.baseWidth = String(baseViewport.width * baseScale);
+      canvas.dataset.baseScale = String(baseScale);
       canvas.style.width = `${viewport.width}px`;
       canvas.style.maxWidth = zoom > 1 ? 'none' : '100%';
       canvas.style.height = 'auto';
@@ -227,6 +228,9 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
             if (wrapper instanceof HTMLDivElement && pageWrappers.has(wrapper)) {
               wrapper.style.width = nextWidth;
               wrapper.style.maxWidth = nextMaxWidth;
+              const textLayer = wrapper.querySelector<HTMLElement>('.r-preview-pdf-text-layer');
+              const baseScale = Number(canvas.dataset.baseScale);
+              if (textLayer && baseScale) textLayer.style.setProperty('--total-scale-factor', String(baseScale * zoom));
             }
           }
         },

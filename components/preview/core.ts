@@ -90,6 +90,7 @@ export class PreviewElement extends HTMLElement {
   ];
   private modal?: HTMLDivElement;
   private header?: HTMLDivElement;
+  private contain?: HTMLDivElement;
   private context?: HTMLDivElement;
   private loading?: HTMLDivElement;
   private headerBadge?: HTMLSpanElement;
@@ -212,6 +213,7 @@ export class PreviewElement extends HTMLElement {
     this.modal?.remove();
     this.modal = undefined;
     this.header = undefined;
+    this.contain = undefined;
     this.context = undefined;
     this.loading = undefined;
     this.headerBadge = undefined;
@@ -426,13 +428,14 @@ export class PreviewElement extends HTMLElement {
     const header = div('r-preview-options', meta, controlsBar, actions);
     this.header = header;
     this.context = div('r-preview-context');
+    this.contain = div('r-preview-contain', this.context);
     this.modal = div('r-preview-mask');
     this.modal.id = document.getElementById('r-preview-mask')
       ? `r-preview-mask-${createRequestId()}`
       : 'r-preview-mask';
     this.modal.setAttribute('aria-label', 'File preview');
     this.modal.tabIndex = -1;
-    this.modal.append(header, div('r-preview-contain', this.context));
+    this.modal.append(header, this.contain);
     this.syncDisplayMode();
   }
   private syncDisplayMode() {
@@ -440,10 +443,20 @@ export class PreviewElement extends HTMLElement {
     const inline = this.display === 'inline';
     this.modal.classList.toggle('r-preview-inline', inline);
     if (inline) {
+      const index = opened.indexOf(this);
+      if (index >= 0) opened.splice(index, 1);
+      document.removeEventListener('keydown', this.dialogKeydown);
+      this.removeAttribute('aria-expanded');
+      this.removeAttribute('aria-haspopup');
       this.modal.setAttribute('role', 'region');
       this.modal.removeAttribute('aria-modal');
       if (this.modal.parentElement !== this) this.append(this.modal);
     } else {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'button');
+      if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
+      if (!this.hasAttribute('aria-label'))
+        this.setAttribute('aria-label', this.label || this.textContent?.trim() || 'Preview file');
+      this.setAttribute('aria-haspopup', 'dialog');
       this.modal.setAttribute('role', 'dialog');
       this.modal.setAttribute('aria-modal', 'true');
       if (this.modal.parentElement !== document.body) document.body.append(this.modal);
@@ -524,7 +537,7 @@ export class PreviewElement extends HTMLElement {
     );
     this.loading.setAttribute('role', 'status');
     this.loading.setAttribute('aria-live', 'polite');
-    this.modal!.append(this.loading);
+    (this.contain || this.modal!).append(this.loading);
   }
   showPreview = () => {
     if (!this.src || !this.isConnected) return;

@@ -1,6 +1,6 @@
 {
   "name": "@ranui/preview",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Browser-native PDF and Office file preview with configurable self-hosted rendering",
   "main": "dist/umd/index.umd.cjs",
   "module": "dist/index.js",

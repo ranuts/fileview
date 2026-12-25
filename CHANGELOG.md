@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Keep eager PDF `TextLayer` `--total-scale-factor` synchronized when zooming so selectable text highlights stay aligned at all zoom levels.
+- Clean up modal `opened` stack, global `Escape` listener, and host ARIA attributes when switching `display` between `modal` and `inline` at runtime.
+- Mount the loading overlay inside `.r-preview-contain` (`inset: 0`) so it stays vertically centered even when `toolbar="false"`.
+
 ## 0.5.0
 
 - Add `display="inline"` embedded viewer mode so `<r-preview>` can render directly inside a layout panel or split-pane without opening a full-screen dialog, stealing focus, or intercepting global `Escape` / `Tab`.

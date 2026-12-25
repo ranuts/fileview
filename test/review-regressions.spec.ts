@@ -196,3 +196,37 @@ test('inline display embeds inside the element and respects toolbar, downloadabl
   await expect(page.locator('.r-preview-pdf-text-layer')).toHaveCount(0);
   await expect(page.locator('canvas')).toHaveCount(2);
 });
+
+test('eager PDF zoom updates text-layer scale and switching modal to inline detaches Escape listener', async ({
+  page,
+}) => {
+  await page.goto('/test/fixtures/preview.html');
+  await page.evaluate(async () => {
+    await customElements.whenDefined('r-preview');
+    const preview = document.createElement('r-preview') as HTMLElement & { src: string };
+    document.body.append(preview);
+    const loaded = new Promise((resolve) => preview.addEventListener('load', resolve, { once: true }));
+    preview.src = '/test/fixtures/pdf-two-pages.pdf';
+    await loaded;
+  });
+
+  const beforeScale = await page
+    .locator('.r-preview-pdf-text-layer')
+    .first()
+    .evaluate((el) => Number(el.style.getPropertyValue('--total-scale-factor')));
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  const afterScale = await page
+    .locator('.r-preview-pdf-text-layer')
+    .first()
+    .evaluate((el) => Number(el.style.getPropertyValue('--total-scale-factor')));
+  expect(afterScale).toBeCloseTo(beforeScale * 1.25, 3);
+
+  await page.evaluate(async () => {
+    const preview = document.querySelector('r-preview') as HTMLElement & { display: 'modal' | 'inline' };
+    const loaded = new Promise((resolve) => preview.addEventListener('load', resolve, { once: true }));
+    preview.display = 'inline';
+    await loaded;
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('r-preview > .r-preview-mask.r-preview-inline')).toBeVisible();
+});
