@@ -5,4 +5,3 @@ allowBuilds:
 # pre-run lockfile verification — bare names are required.
 minimumReleaseAgeExclude:
   - ranuts
-  - '@alixex/ranview@0.2.0'

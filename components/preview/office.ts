@@ -183,6 +183,7 @@ export async function renderOffice(file: File, options: OfficeOptions): Promise<
       assertLegacyEditable();
       const chunk = await chunks!.next();
       assertLegacyEditable();
+      if (chunk.done) break;
       await Client.call({ id: connection!.id, type: 'RENDER_OFFICE', payload: chunk.value });
       assertLegacyEditable();
       remainingChunks--;

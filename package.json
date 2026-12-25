@@ -1,6 +1,6 @@
 {
   "name": "@ranui/preview",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Browser-native PDF and Office file preview with configurable self-hosted rendering",
   "main": "dist/umd/index.umd.cjs",
   "module": "dist/index.js",
@@ -36,6 +36,11 @@
   },
   "files": [
     "dist"
+  ],
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/preview.js",
+    "./dist/umd/index.umd.cjs"
   ],
   "exports": {
     ".": {
@@ -77,23 +82,34 @@
     },
     "./package.json": "./package.json"
   },
-  "keywords": [],
+  "keywords": [
+    "file-preview",
+    "pdf",
+    "pdfjs",
+    "office",
+    "docx",
+    "xlsx",
+    "pptx",
+    "viewer",
+    "web-components",
+    "custom-elements"
+  ],
   "license": "AGPL-3.0",
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@types/react": "19.2.17",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
     "less": "4.9.1",
-    "prettier": "3.9.10",
-    "terser": "5.51.2",
-    "tsx": "4.23.15",
-    "typescript": "7.0.2",
-    "vite": "8.3.4",
-    "@types/node": "26.6.5",
-    "pdfjs-dist": "6.4.299",
-    "publint": "0.3.25"
+    "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.3",
+    "publint": "0.3.25",
+    "terser": "5.51.4",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
   },
   "dependencies": {
-    "ranuts": "0.5.0"
+    "ranuts": "0.5.8"
   },
   "packageManager": "pnpm@11.6.0"
 }

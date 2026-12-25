@@ -64,15 +64,9 @@ export const viteConfig: UserConfig = {
   define: {
     __FILEVIEW_PDF_ASSET_BASE__: JSON.stringify('/node_modules/pdfjs-dist/'),
   },
-  optimizeDeps: {
-    exclude: ['public'],
-  },
   resolve: {
     alias: {
       '@/components': resolve(__dirname, 'components/'),
-      '@/assets': resolve(__dirname, 'assets/'),
-      '@/public': resolve(__dirname, 'public/'),
-      '@/utils': resolve(__dirname, 'utils/'),
     },
     extensions: ['.mjs', '.js', '.cjs', '.ts', '.jsx', '.tsx', '.json'],
   },
@@ -80,7 +74,6 @@ export const viteConfig: UserConfig = {
     preprocessorOptions: {
       less: {
         javascriptEnabled: true,
-        additionalData: `@import "./base.less";`,
       },
     },
     modules: {

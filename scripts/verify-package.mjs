@@ -31,9 +31,10 @@ try {
     // Pack into scratch space so reruns cannot overwrite a previously verified archive.
     const destination = temporary;
     await mkdir(destination, { recursive: true });
-    const packed = JSON.parse(
+    const rawPacked = JSON.parse(
       run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], root, true),
     );
+    const packed = Array.isArray(rawPacked) ? rawPacked : Object.values(rawPacked);
     assert.equal(packed.length, 1);
     tarball = resolve(destination, packed[0].filename);
     for (const file of packed[0].files) {

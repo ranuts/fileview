@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Redesign the preview modal with a unified 52px top viewer toolbar (file-type badge, filename, Office `Read-only` status pill, one-click file download, and accessible close control) over a high-contrast dark reading backdrop.
+- Add PDF page indicator (`current / total`) and zoom controls (`50%–200%` with reset button and `+`/`-`/`0` keyboard shortcuts); expose optional `onPageChange` and `onControls` (`PdfViewerControls`) callbacks on `RenderOptions`.
+- Optimize virtual PDF scrolling with O(log N) binary-search viewport selection, `Map`-based O(MAX_LIVE_PAGES) canvas eviction, `requestAnimationFrame` coalescing, `DocumentFragment` placeholder batching, and hidden-container resize guards.
+- Support `Content-Disposition` filename extraction, parameterized MIME normalization (e.g. `application/pdf; charset=utf-8`), safe URL percent-decoding, Trusted Types-compatible SVG DOM creation, and full horizontal scrolling when zoomed past 100%.
+- Fix modal loading overlay cleanup on mid-load close, PDF error toolbar state, nested PDF scrollbar sizing, close-button font sizing, legacy Office iterator termination guard, and npm 12 `verify-package.mjs` JSON output compatibility.
+- Declare explicit `sideEffects` and npm `keywords` in `package.json`; remove unused `base.less`, broken `e2e-office.mjs`, and stale config entries.
+- Upgrade `ranuts` to 0.5.8, `pdfjs-dist` to 6.5.438, `vite` to 8.4.5, `typescript` to 7.1.2, `@playwright/test` to 1.66.1, and remaining dev tooling to latest; update README with real host-app screenshots and framework integration guides.
+
 ## 0.3.0
 
 - Preserve unsaved Office edits when updating read-only mode or close-button visibility; serialize correlated mode changes without rebuilding the iframe.

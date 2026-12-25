@@ -18,6 +18,8 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   const dom = options.dom ?? document.body;
   const canvases = new Set<HTMLCanvasElement>();
   const placeholders: HTMLDivElement[] = [];
+  let zoom = 1;
+  let lastReportedPage = 0;
   let workerUrl: string | undefined;
   let port: Worker | undefined;
   let worker: PDFWorker | undefined;
@@ -83,7 +85,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   };
   signal?.addEventListener('abort', abort, { once: true });
 
-  const paint = async (pageNumber: number, parent: HTMLElement) => {
+  const paint = async (pageNumber: number, parent: HTMLElement): Promise<HTMLCanvasElement> => {
     signal?.throwIfAborted();
     const page = await wait(pdf!.getPage(pageNumber));
     let canvas: HTMLCanvasElement | undefined;
@@ -91,7 +93,8 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       signal?.throwIfAborted();
       const baseViewport = page.getViewport({ scale: 1 });
       const availableWidth = dom.clientWidth || baseViewport.width;
-      const viewport = page.getViewport({ scale: Math.min(1, availableWidth / baseViewport.width) });
+      const baseScale = Math.min(1, availableWidth / baseViewport.width);
+      const viewport = page.getViewport({ scale: baseScale * zoom });
       const density = Math.min(
         window.devicePixelRatio || 1,
         2,
@@ -102,8 +105,9 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(viewport.width * density));
       canvas.height = Math.max(1, Math.floor(viewport.height * density));
+      canvas.dataset.baseWidth = String(baseViewport.width * baseScale);
       canvas.style.width = `${viewport.width}px`;
-      canvas.style.maxWidth = '100%';
+      canvas.style.maxWidth = zoom > 1 ? 'none' : '100%';
       canvas.style.height = 'auto';
       canvas.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
       canvas.style.margin = '0 auto';
@@ -121,6 +125,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       });
       await wait(renderTask.promise);
       renderTask = undefined;
+      return canvas;
     } catch (error) {
       if (canvas) release(canvas);
       throw error;
@@ -149,11 +154,62 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
     pdf = await wait(loadingTask.promise);
     dom.style.setProperty('display', 'flex');
     dom.style.setProperty('flex-direction', 'column');
+    const reportPage = (page: number) => {
+      if (page === lastReportedPage || page < 1 || page > pdf!.numPages) return;
+      lastReportedPage = page;
+      options.onPageChange?.(page, pdf!.numPages);
+    };
+    reportPage(1);
 
     if (!virtual) {
-      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) await paint(pageNumber, dom);
+      const eagerCanvases: HTMLCanvasElement[] = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        eagerCanvases.push(await paint(pageNumber, dom));
+      }
+      options.onControls?.({
+        setZoom(nextZoom) {
+          zoom = Math.min(2, Math.max(0.5, nextZoom));
+          for (const canvas of eagerCanvases) {
+            const baseWidth = Number(canvas.dataset.baseWidth) || canvas.clientWidth;
+            canvas.style.width = `${baseWidth * zoom}px`;
+            canvas.style.maxWidth = zoom > 1 ? 'none' : '100%';
+          }
+        },
+      });
+      if (options.onPageChange && eagerCanvases.length > 1) {
+        let eagerFrame: number | undefined;
+        const onEagerScroll = () => {
+          if (eagerFrame !== undefined) return;
+          eagerFrame = requestAnimationFrame(() => {
+            eagerFrame = undefined;
+            const root = dom.getBoundingClientRect();
+            const center = root.top + (dom.clientHeight || window.innerHeight) / 2;
+            let best = 1;
+            let bestDist = Infinity;
+            for (let i = 0; i < eagerCanvases.length; i++) {
+              const b = eagerCanvases[i].getBoundingClientRect();
+              const dist = Math.abs((b.top + b.bottom) / 2 - center);
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = i + 1;
+              }
+            }
+            reportPage(best);
+          });
+        };
+        dom.addEventListener('scroll', onEagerScroll, { passive: true });
+        signal?.addEventListener(
+          'abort',
+          () => {
+            if (eagerFrame !== undefined) cancelAnimationFrame(eagerFrame);
+            dom.removeEventListener('scroll', onEagerScroll);
+          },
+          { once: true },
+        );
+      }
     } else {
       const widths: number[] = [];
+      const fragment = document.createDocumentFragment();
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const page = await wait(pdf.getPage(pageNumber));
         const viewport = page.getViewport({ scale: 1 });
@@ -165,32 +221,47 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
         widths.push(viewport.width);
         placeholder.style.width = `${Math.min(dom.clientWidth || viewport.width, viewport.width)}px`;
         placeholders.push(placeholder);
-        dom.append(placeholder);
+        fragment.append(placeholder);
       }
+      dom.append(fragment);
 
+      const rendered = new Map<number, HTMLCanvasElement>();
       let selected = new Set<number>();
       let activePage = -1;
       let dirty = false;
       let layoutVersion = 0;
       let pending: Promise<void> | undefined;
+      let frame: number | undefined;
       const selectPages = () => {
         const root = dom.getBoundingClientRect();
         const height = dom.clientHeight || window.innerHeight;
         const center = root.top + height / 2;
-        const nearby = placeholders
-          .map((placeholder, index) => ({ index, bounds: placeholder.getBoundingClientRect() }))
-          .filter(({ bounds }) => bounds.bottom >= root.top - height && bounds.top <= root.top + height * 2)
-          .sort(
-            (a, b) =>
-              Math.abs((a.bounds.top + a.bounds.bottom) / 2 - center) -
-              Math.abs((b.bounds.top + b.bounds.bottom) / 2 - center),
-          )
-          .slice(0, MAX_LIVE_PAGES);
-        selected = new Set(nearby.map(({ index }) => index));
+        const minBottom = root.top - height;
+        const maxTop = root.top + height * 2;
+        // Placeholders are stacked vertically; binary search finds the first candidate in O(log N).
+        let low = 0;
+        let high = placeholders.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (placeholders[mid].getBoundingClientRect().bottom < minBottom) low = mid + 1;
+          else high = mid;
+        }
+        const candidates: { index: number; distance: number }[] = [];
+        for (let index = low; index < placeholders.length; index++) {
+          const bounds = placeholders[index].getBoundingClientRect();
+          if (bounds.top > maxTop) break;
+          if (bounds.bottom >= minBottom) {
+            candidates.push({ index, distance: Math.abs((bounds.top + bounds.bottom) / 2 - center) });
+          }
+        }
+        candidates.sort((a, b) => a.distance - b.distance);
+        if (candidates.length > 0) reportPage(candidates[0].index + 1);
+        selected = new Set(candidates.slice(0, MAX_LIVE_PAGES).map(({ index }) => index));
         if (activePage >= 0 && !selected.has(activePage)) renderTask?.cancel();
-        for (let index = 0; index < placeholders.length; index++) {
+        for (const [index, canvas] of rendered) {
           if (!selected.has(index)) {
-            for (const canvas of placeholders[index].querySelectorAll('canvas')) release(canvas);
+            release(canvas);
+            rendered.delete(index);
           }
         }
       };
@@ -200,11 +271,16 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
           selectPages();
           for (const index of selected) {
             if (dirty || signal!.aborted || disposal) break;
-            if (placeholders[index].querySelector('canvas')) continue;
+            if (rendered.has(index)) continue;
             activePage = index;
             const paintingLayout = layoutVersion;
             try {
-              await paint(index + 1, placeholders[index]);
+              const canvas = await paint(index + 1, placeholders[index]);
+              if (paintingLayout === layoutVersion && selected.has(index) && !signal!.aborted && !disposal) {
+                rendered.set(index, canvas);
+              } else {
+                release(canvas);
+              }
             } catch (error) {
               if ((selected.has(index) && paintingLayout === layoutVersion) || signal!.aborted) throw error;
             } finally {
@@ -226,29 +302,57 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
           });
         }
       };
-      const resize = new ResizeObserver(() => {
-        let changed = false;
+      const scheduleDeferred = () => {
+        if (signal!.aborted || disposal || frame !== undefined) return;
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          schedule();
+        });
+      };
+      const applyLayout = (force = false) => {
+        if (dom.clientWidth <= 0) return;
+        let changed = force;
         placeholders.forEach((placeholder, index) => {
-          const width = `${Math.min(dom.clientWidth || widths[index], widths[index])}px`;
-          if (placeholder.style.width === width) return;
+          const width = `${Math.min(dom.clientWidth, widths[index]) * zoom}px`;
+          const maxWidth = zoom > 1 ? 'none' : '100%';
+          if (!force && placeholder.style.width === width && placeholder.style.maxWidth === maxWidth) return;
           changed = true;
           placeholder.style.width = width;
-          for (const canvas of placeholder.querySelectorAll('canvas')) release(canvas);
+          placeholder.style.maxWidth = maxWidth;
+          const canvas = rendered.get(index);
+          if (canvas) {
+            release(canvas);
+            rendered.delete(index);
+          }
         });
         if (changed) {
           layoutVersion++;
           renderTask?.cancel();
           schedule();
         }
+      };
+      const resize = new ResizeObserver(() => applyLayout(false));
+      options.onControls?.({
+        setZoom(nextZoom) {
+          const clamped = Math.min(2, Math.max(0.5, nextZoom));
+          if (clamped === zoom || signal!.aborted || disposal) return;
+          zoom = clamped;
+          applyLayout(true);
+        },
       });
-      const intersection = new IntersectionObserver(schedule, { root: dom, rootMargin: '100% 0px' });
+      const intersection = new IntersectionObserver(scheduleDeferred, { root: dom, rootMargin: '100% 0px' });
       placeholders.forEach((placeholder) => intersection.observe(placeholder));
       resize.observe(dom);
-      dom.addEventListener('scroll', schedule, { passive: true });
+      dom.addEventListener('scroll', scheduleDeferred, { passive: true });
       disconnectViewport = () => {
+        if (frame !== undefined) {
+          cancelAnimationFrame(frame);
+          frame = undefined;
+        }
+        rendered.clear();
         resize.disconnect();
         intersection.disconnect();
-        dom.removeEventListener('scroll', schedule);
+        dom.removeEventListener('scroll', scheduleDeferred);
       };
       schedule();
       await pending;
