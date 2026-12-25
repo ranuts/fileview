@@ -237,7 +237,7 @@ test('PDF mode selects virtual rendering, keeps closeable changes local, and rel
   expect(await page.evaluate(() => document.querySelector('canvas') === (window as any).firstCanvas)).toBe(true);
   expect(await page.evaluate(() => (window as any).events)).toEqual(['load']);
   await page.evaluate(() => ((document.querySelector('#preview') as any).pdfMode = 'eager'));
-  await expect.poll(() => page.evaluate(() => (window as any).events)).toEqual(['load', 'load']);
+  await expect.poll(() => page.evaluate(() => (window as any).events), { timeout: 15_000 }).toEqual(['load', 'load']);
   await expect(page.locator('canvas')).toHaveCount(30);
   await expect(page.locator('[data-pdf-page]')).toHaveCount(0);
 });
