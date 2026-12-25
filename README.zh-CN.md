@@ -144,6 +144,20 @@ const doc = document.querySelector<HTMLElement & { readonly: boolean }>('#doc')!
 doc.readonly = false; // 原地切换为可编辑模式
 ```
 
+### 内嵌预览模式（`display="inline"`）
+
+无需弹出全屏遮罩，直接把预览器嵌入页面容器或分栏面板中；可配合 `toolbar="false"`、`downloadable="false"`、`text-layer="false"` 精细控制顶栏与交互能力：
+
+```html
+<r-preview
+  src="/reports/q4.pdf"
+  display="inline"
+  pdf-mode="virtual"
+  downloadable="false"
+  style="height: 640px"
+></r-preview>
+```
+
 ### 编程式控制与事件监听（`load` / `error`）
 
 ```ts
@@ -182,14 +196,18 @@ if (isPreviewConstructor(Preview)) {
 
 ## API
 
-| 属性                   | 默认值                      | 行为                                                                            |
-| ---------------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| `src`                  | 无                          | PDF、DOCX、PPTX、XLSX、XLS 文件 URL；赋值后打开预览                             |
-| `baseUrl` / `baseurl`  | `https://edit.chaxus.com`   | Office 编辑器页面地址，可以带路径和查询参数                                     |
-| `readonly`             | `false`                     | 显式启用 Office 只读模式；空属性或 JS 属性 `true` 启用，`readonly="false"` 关闭 |
-| `closeable`            | 启用                        | `closeable="false"` 隐藏关闭按钮，同时禁用 `Escape` 关闭                        |
-| `pdfMode` / `pdf-mode` | `eager`                     | PDF 全页渲染（`eager`），或显式设置 `virtual` 按可见区域渲染                    |
-| `label`                | 触发元素文字或 Preview file | 触发元素的无障碍名称（`aria-label`）                                            |
+| 属性                       | 默认值                      | 行为                                                                            |
+| -------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| `src`                      | 无                          | PDF、DOCX、PPTX、XLSX、XLS 文件 URL；赋值后打开预览                             |
+| `display`                  | `modal`                     | `modal` 全屏弹窗，或 `inline` 直接内嵌在元素容器内                              |
+| `baseUrl` / `baseurl`      | `https://edit.chaxus.com`   | Office 编辑器页面地址，可以带路径和查询参数                                     |
+| `readonly`                 | `false`                     | 显式启用 Office 只读模式；空属性或 JS 属性 `true` 启用，`readonly="false"` 关闭 |
+| `closeable`                | 启用                        | `closeable="false"` 隐藏关闭按钮，同时禁用 `Escape` 关闭                        |
+| `downloadable`             | 启用                        | `downloadable="false"` 隐藏顶栏下载按钮                                         |
+| `toolbar`                  | 启用                        | `toolbar="false"` 隐藏顶部工具栏（适合 `display="inline"` 自定义外框场景）      |
+| `pdfMode` / `pdf-mode`     | `eager`                     | PDF 全页渲染（`eager`），或显式设置 `virtual` 按可见区域渲染                    |
+| `textLayer` / `text-layer` | `true`                      | 是否渲染可选择的 PDF 透明文字层；`text-layer="false"` 切换为纯画布渲染          |
+| `label`                    | 触发元素文字或 Preview file | 触发元素的无障碍名称（`aria-label`）                                            |
 
 - `src`、`label`、`baseUrl`、`closeable` 保留字符串属性约定；`readonly` 为布尔属性；`pdfMode` 接受 `'eager' | 'virtual'`。注册完成前可使用 HTML 属性。
 - 默认 PDF 所有页面绘制完成、虚拟模式首屏及缓冲区域绘制完成，或 Office 编辑器确认打开成功后，触发一次 `load`。
@@ -219,6 +237,7 @@ PDF 预览不会创建 Office iframe；仅注册组件、放置未打开的组�
 
 ## 兼容与迁移
 
+- **0.5.0** 新增 `display="inline"` 内嵌预览模式、可选复制的 PDF `TextLayer` 文字层（支持 `text-layer` 控制）、`toolbar` 与 `downloadable` 显隐控制属性，以及内嵌模式下的 `Ctrl/Cmd + / - / 0` 快捷键缩放。
 - **0.4.0** 新增统一预览顶部工具栏（文件徽章、文件名、Office `Read-only` 标签、一键下载、PDF 页码指示与 `50%–200%` 缩放控制）、O(log N) 虚拟 PDF 滚动优化、`Content-Disposition` 与带参数 MIME 解析，并将 `pdfjs-dist` 升级至 6.5.438、`ranuts` 升级至 0.5.8。
 - **0.3.0** 保留默认 PDF 全页完成语义，新增可选虚拟渲染；弹窗控件与只读切换保留当前 Office 编辑器；移除了未使用的生产依赖 `ranui` 和旧样式转换插件。
 - **0.2.0** 保留自动注册和现有 URL 属性，新增可选手动注册和只读模式；PDF.js 由内置 3.2 升至 6.4。CI 验证当前 Chromium、Firefox、WebKit；开发和构建工具要求 Node.js 24+。

@@ -76,8 +76,20 @@ function getExtension(name: string): string {
 
 /** Browser implementation, loaded only when registration is explicitly requested. */
 export class PreviewElement extends HTMLElement {
-  static observedAttributes = ['src', 'closeable', 'readonly', 'baseurl', 'label', 'pdf-mode'];
+  static observedAttributes = [
+    'src',
+    'closeable',
+    'downloadable',
+    'toolbar',
+    'readonly',
+    'baseurl',
+    'label',
+    'pdf-mode',
+    'text-layer',
+    'display',
+  ];
   private modal?: HTMLDivElement;
+  private header?: HTMLDivElement;
   private context?: HTMLDivElement;
   private loading?: HTMLDivElement;
   private headerBadge?: HTMLSpanElement;
@@ -106,7 +118,7 @@ export class PreviewElement extends HTMLElement {
     const shadow = this.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent =
-      ':host{cursor:pointer;display:inline-block}:host(:focus-visible){outline:2px solid #006bff;outline-offset:2px}';
+      ':host{cursor:pointer;display:inline-block}:host([display="inline"]){cursor:default;display:block;width:100%;height:600px}:host(:focus-visible){outline:2px solid #006bff;outline-offset:2px}';
     shadow.append(style, document.createElement('slot'));
   }
   get src(): string | null {
@@ -152,23 +164,54 @@ export class PreviewElement extends HTMLElement {
   set pdfMode(value: 'eager' | 'virtual') {
     this.setAttribute('pdf-mode', value);
   }
+  /** Modal opens a full-screen dialog; inline embeds the viewer directly inside the element. */
+  get display(): 'modal' | 'inline' {
+    return this.getAttribute('display') === 'inline' ? 'inline' : 'modal';
+  }
+  set display(value: 'modal' | 'inline') {
+    this.setAttribute('display', value);
+  }
+  get downloadable(): boolean {
+    return this.getAttribute('downloadable') !== 'false';
+  }
+  set downloadable(value: boolean) {
+    if (value) this.removeAttribute('downloadable');
+    else this.setAttribute('downloadable', 'false');
+  }
+  get toolbar(): boolean {
+    return this.getAttribute('toolbar') !== 'false';
+  }
+  set toolbar(value: boolean) {
+    if (value) this.removeAttribute('toolbar');
+    else this.setAttribute('toolbar', 'false');
+  }
+  get textLayer(): boolean {
+    return this.getAttribute('text-layer') !== 'false';
+  }
+  set textLayer(value: boolean) {
+    if (value) this.removeAttribute('text-layer');
+    else this.setAttribute('text-layer', 'false');
+  }
 
   connectedCallback() {
-    if (!this.hasAttribute('role')) this.setAttribute('role', 'button');
-    if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
-    if (!this.hasAttribute('aria-label'))
-      this.setAttribute('aria-label', this.label || this.textContent?.trim() || 'Preview file');
-    this.setAttribute('aria-haspopup', 'dialog');
-    this.addEventListener('click', this.showPreview);
+    if (this.display === 'modal') {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'button');
+      if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
+      if (!this.hasAttribute('aria-label'))
+        this.setAttribute('aria-label', this.label || this.textContent?.trim() || 'Preview file');
+      this.setAttribute('aria-haspopup', 'dialog');
+    }
+    this.addEventListener('click', this.onHostClick);
     this.addEventListener('keydown', this.triggerKeydown);
     if (this.src) this.showPreview();
   }
   disconnectedCallback() {
-    this.removeEventListener('click', this.showPreview);
+    this.removeEventListener('click', this.onHostClick);
     this.removeEventListener('keydown', this.triggerKeydown);
     this.closePreview(false);
     this.modal?.remove();
     this.modal = undefined;
+    this.header = undefined;
     this.context = undefined;
     this.loading = undefined;
     this.headerBadge = undefined;
@@ -189,15 +232,42 @@ export class PreviewElement extends HTMLElement {
     else if (name === 'src') {
       if (value) this.showPreview();
       else this.closePreview();
+    } else if (name === 'display') {
+      if (this.modal) {
+        this.syncDisplayMode();
+        if (this.modal.style.display !== 'none') this.showPreview();
+      }
     } else if (this.modal?.style.display !== 'none' && this.modal) {
       if (name === 'closeable') this.updateCloseButton();
+      else if (name === 'downloadable') this.updateDownloadButton();
+      else if (name === 'toolbar') this.updateToolbar();
       else if (name === 'readonly') this.updateReadonly();
-      else if (name === 'pdf-mode') {
+      else if (name === 'pdf-mode' || name === 'text-layer') {
         if (this.activePdf) this.showPreview();
       } else this.showPreview();
     }
   }
+  private onHostClick = (event: MouseEvent) => {
+    if (this.display === 'inline') return;
+    if (this.modal?.contains(event.target as Node)) return;
+    this.showPreview();
+  };
   private triggerKeydown = (event: KeyboardEvent) => {
+    if (this.display === 'inline') {
+      if (this.activePdf && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        if (event.key === '+' || event.key === '=') {
+          event.preventDefault();
+          this.setZoom(this.zoomLevel + 0.25);
+        } else if (event.key === '-') {
+          event.preventDefault();
+          this.setZoom(this.zoomLevel - 0.25);
+        } else if (event.key === '0') {
+          event.preventDefault();
+          this.setZoom(1);
+        }
+      }
+      return;
+    }
     if (event.target === this && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       this.showPreview();
@@ -354,25 +424,47 @@ export class PreviewElement extends HTMLElement {
     const actions = div('r-preview-header-actions', download, closeSlot);
 
     const header = div('r-preview-options', meta, controlsBar, actions);
+    this.header = header;
     this.context = div('r-preview-context');
     this.modal = div('r-preview-mask');
     this.modal.id = document.getElementById('r-preview-mask')
       ? `r-preview-mask-${createRequestId()}`
       : 'r-preview-mask';
-    this.modal.setAttribute('role', 'dialog');
     this.modal.setAttribute('aria-label', 'File preview');
-    this.modal.setAttribute('aria-modal', 'true');
     this.modal.tabIndex = -1;
     this.modal.append(header, div('r-preview-contain', this.context));
-    document.body.append(this.modal);
+    this.syncDisplayMode();
+  }
+  private syncDisplayMode() {
+    if (!this.modal) return;
+    const inline = this.display === 'inline';
+    this.modal.classList.toggle('r-preview-inline', inline);
+    if (inline) {
+      this.modal.setAttribute('role', 'region');
+      this.modal.removeAttribute('aria-modal');
+      if (this.modal.parentElement !== this) this.append(this.modal);
+    } else {
+      this.modal.setAttribute('role', 'dialog');
+      this.modal.setAttribute('aria-modal', 'true');
+      if (this.modal.parentElement !== document.body) document.body.append(this.modal);
+    }
+  }
+  private updateDownloadButton() {
+    if (!this.downloadButton) return;
+    this.downloadButton.hidden = !this.activeFile || !this.downloadable;
+  }
+  private updateToolbar() {
+    if (!this.header) return;
+    this.header.hidden = !this.toolbar;
   }
   private updateCloseButton() {
     const slot = this.closeSlot!;
     const hadFocus = this.closeButton === document.activeElement;
-    if (Boolean(this.closeButton) === (this.closeable !== 'false')) return;
+    const shouldShow = this.display !== 'inline' && this.closeable !== 'false';
+    if (Boolean(this.closeButton) === shouldShow) return;
     slot.replaceChildren();
     this.closeButton = undefined;
-    if (this.closeable !== 'false') {
+    if (shouldShow) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'r-preview-options-close';
@@ -447,7 +539,9 @@ export class PreviewElement extends HTMLElement {
     const controller = new AbortController();
     this.operation = controller;
     if (!this.modal) this.createModal();
-    if (!this.modal!.contains(document.activeElement))
+    this.syncDisplayMode();
+    const inline = this.display === 'inline';
+    if (!inline && !this.modal!.contains(document.activeElement))
       this.previousFocus =
         document.activeElement instanceof HTMLElement && document.activeElement !== document.body
           ? document.activeElement
@@ -468,17 +562,21 @@ export class PreviewElement extends HTMLElement {
     if (this.zoomInButton) this.zoomInButton.disabled = false;
     if (this.downloadButton) this.downloadButton.hidden = true;
     this.modal!.style.display = 'flex';
-    // Keep paint order aligned with the keyboard stack when an older instance reopens.
-    document.body.append(this.modal!);
+    this.updateToolbar();
     this.updateCloseButton();
+    this.updateDownloadButton();
     this.createLoading();
-    const previousIndex = opened.indexOf(this);
-    if (previousIndex >= 0) opened.splice(previousIndex, 1);
-    opened.push(this);
-    this.setAttribute('aria-expanded', 'true');
-    document.addEventListener('keydown', this.dialogKeydown);
-    if (this.focusFrame !== undefined) cancelAnimationFrame(this.focusFrame);
-    this.focusFrame = requestAnimationFrame(() => (this.closeButton || this.modal)?.focus());
+    if (!inline) {
+      // Keep paint order aligned with the keyboard stack when an older instance reopens.
+      document.body.append(this.modal!);
+      const previousIndex = opened.indexOf(this);
+      if (previousIndex >= 0) opened.splice(previousIndex, 1);
+      opened.push(this);
+      this.setAttribute('aria-expanded', 'true');
+      document.addEventListener('keydown', this.dialogKeydown);
+      if (this.focusFrame !== undefined) cancelAnimationFrame(this.focusFrame);
+      this.focusFrame = requestAnimationFrame(() => (this.closeButton || this.modal)?.focus());
+    }
     void this.load(this.src, controller);
   };
   private async load(src: string, controller: AbortController) {
@@ -509,7 +607,7 @@ export class PreviewElement extends HTMLElement {
         this.headerTitle.textContent = name;
         this.headerTitle.title = name;
       }
-      if (this.downloadButton) this.downloadButton.hidden = false;
+      this.updateDownloadButton();
       this.loading!.querySelector('.r-preview-loading-name')!.textContent = name;
       this.loading!.querySelector('.r-preview-loading-badge')!.textContent = extLabel;
       if (type === PDF) {
@@ -524,6 +622,7 @@ export class PreviewElement extends HTMLElement {
           dom: container,
           signal,
           mode: this.pdfMode,
+          textLayer: this.textLayer,
           onPageChange: (page, totalPages) => {
             if (!current() || !this.pageIndicator) return;
             this.pageIndicator.textContent = `${page} / ${totalPages}`;

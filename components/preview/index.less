@@ -22,6 +22,21 @@ r-preview:focus-visible {
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', sans-serif;
 
+  &.r-preview-inline {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    z-index: auto;
+    background-color: #16181e;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+
   .r-preview-loading {
     position: absolute;
     inset: 52px 0 0;
@@ -117,6 +132,10 @@ r-preview:focus-visible {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     color: #f1f5f9;
     pointer-events: auto;
+
+    &[hidden] {
+      display: none;
+    }
 
     .r-preview-header-meta {
       display: flex;
@@ -393,6 +412,54 @@ r-preview:focus-visible {
         border-radius: 2px;
         background: #ffffff;
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+      }
+
+      .r-preview-pdf-text-layer {
+        color-scheme: only light;
+        position: absolute;
+        text-align: initial;
+        inset: 0;
+        overflow: clip;
+        opacity: 1;
+        line-height: 1;
+        letter-spacing: normal;
+        word-spacing: normal;
+        -webkit-text-size-adjust: none;
+        text-size-adjust: none;
+        transform-origin: 0 0;
+        caret-color: CanvasText;
+        z-index: 1;
+        --min-font-size: 1;
+        --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
+        --min-font-size-inv: calc(1 / var(--min-font-size));
+
+        :is(span, br) {
+          color: transparent;
+          position: absolute;
+          white-space: pre;
+          cursor: text;
+          transform-origin: 0% 0%;
+          -webkit-user-select: text;
+          user-select: text;
+        }
+
+        > :not(.markedContent),
+        .markedContent span:not(.markedContent) {
+          z-index: 1;
+          --font-height: 0;
+          font-size: calc(var(--text-scale-factor) * var(--font-height));
+          --scale-x: 1;
+          --rotate: 0deg;
+          transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+        }
+
+        .markedContent {
+          display: contents;
+        }
+
+        ::selection {
+          background: rgba(59, 130, 246, 0.32);
+        }
       }
     }
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Add `display="inline"` embedded viewer mode so `<r-preview>` can render directly inside a layout panel or split-pane without opening a full-screen dialog, stealing focus, or intercepting global `Escape` / `Tab`.
+- Add PDF selectable text layer powered by `pdfjs-dist` `TextLayer` (enabled by default, controllable via `text-layer="false"` / `textLayer` property and `RenderOptions.textLayer`), with clean cancellation and disposal on abort or virtual page eviction.
+- Add `toolbar` (`toolbar="false"`) and `downloadable` (`downloadable="false"`) attributes/properties for fine-grained viewer chrome control, plus `Ctrl/Cmd + / - / 0` keyboard zoom shortcuts in inline mode.
+
 ## 0.4.0
 
 - Redesign the preview modal with a unified 52px top viewer toolbar (file-type badge, filename, Office `Read-only` status pill, one-click file download, and accessible close control) over a high-contrast dark reading backdrop.

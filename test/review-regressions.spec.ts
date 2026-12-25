@@ -148,3 +148,51 @@ test('PDF viewer header updates zoom bounds and hides controls on malformed PDF 
   await expect(page.locator('.r-preview-header-controls')).toBeHidden();
   await expect(page.locator('.r-preview-error')).toBeVisible();
 });
+
+test('inline display embeds inside the element and respects toolbar, downloadable, and text-layer attributes', async ({
+  page,
+}) => {
+  await page.goto('/test/fixtures/preview.html');
+  await page.evaluate(async () => {
+    await customElements.whenDefined('r-preview');
+    const host = document.createElement('div');
+    host.style.cssText = 'width:600px;height:480px;';
+    const preview = document.createElement('r-preview') as HTMLElement & {
+      src: string;
+      display: 'modal' | 'inline';
+      downloadable: boolean;
+      toolbar: boolean;
+      textLayer: boolean;
+    };
+    preview.display = 'inline';
+    preview.downloadable = false;
+    host.append(preview);
+    document.body.append(host);
+    const loaded = new Promise((resolve) => preview.addEventListener('load', resolve, { once: true }));
+    preview.src = '/test/fixtures/pdf-two-pages.pdf';
+    await loaded;
+  });
+
+  await expect(page.locator('r-preview > .r-preview-mask.r-preview-inline')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Close preview' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Download file' })).toBeHidden();
+  await expect(page.locator('.r-preview-pdf-text-layer').first()).toContainText('Offline PDF');
+
+  await page.evaluate(() => {
+    const preview = document.querySelector('r-preview') as HTMLElement & { toolbar: boolean; downloadable: boolean };
+    preview.toolbar = false;
+  });
+  await expect(page.locator('.r-preview-options')).toBeHidden();
+
+  await page.evaluate(async () => {
+    const preview = document.querySelector('r-preview') as HTMLElement & { textLayer: boolean; toolbar: boolean };
+    preview.toolbar = true;
+    const loaded = new Promise((resolve) => preview.addEventListener('load', resolve, { once: true }));
+    preview.textLayer = false;
+    await loaded;
+  });
+  await expect(page.locator('.r-preview-options')).toBeVisible();
+  await expect(page.locator('.r-preview-pdf-text-layer')).toHaveCount(0);
+  await expect(page.locator('canvas')).toHaveCount(2);
+});

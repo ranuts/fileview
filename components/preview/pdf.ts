@@ -1,4 +1,4 @@
-import { getDocument, PDFWorker } from 'pdfjs-dist';
+import { getDocument, PDFWorker, TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import PDF_WORKER_JS from 'pdfjs-dist/build/pdf.worker.min.mjs?raw';
 import type { RenderOptions } from '@/components/preview/types';
@@ -17,6 +17,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
 
   const dom = options.dom ?? document.body;
   const canvases = new Set<HTMLCanvasElement>();
+  const pageWrappers = new Set<HTMLDivElement>();
   const placeholders: HTMLDivElement[] = [];
   let zoom = 1;
   let lastReportedPage = 0;
@@ -25,6 +26,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   let worker: PDFWorker | undefined;
   let loadingTask: ReturnType<typeof getDocument> | undefined;
   let renderTask: RenderTask | undefined;
+  let textLayerTask: TextLayer | undefined;
   let pdf: PDFDocumentProxy | undefined;
   let completed = false;
   let retained = false;
@@ -39,7 +41,14 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   void interrupted.catch(() => {});
   const wait = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, interrupted]);
   const release = (canvas: HTMLCanvasElement) => {
-    canvas.remove();
+    const parent = canvas.parentElement;
+    if (parent instanceof HTMLDivElement && pageWrappers.has(parent)) {
+      parent.remove();
+      pageWrappers.delete(parent);
+    } else {
+      parent?.querySelector('.r-preview-pdf-text-layer')?.remove();
+      canvas.remove();
+    }
     canvas.width = canvas.height = 0;
     canvases.delete(canvas);
   };
@@ -47,9 +56,12 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
     if (disposal) return disposal;
     disconnectViewport();
     renderTask?.cancel();
+    textLayerTask?.cancel();
     signal?.removeEventListener('abort', abort);
     if (removePages) {
       for (const canvas of canvases) release(canvas);
+      for (const wrapper of pageWrappers) wrapper.remove();
+      pageWrappers.clear();
       for (const placeholder of placeholders) placeholder.remove();
     }
     disposal = (async () => {
@@ -69,6 +81,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   };
   const abort = () => {
     renderTask?.cancel();
+    textLayerTask?.cancel();
     interrupt(new DOMException('PDF rendering aborted', 'AbortError'));
     if (retained) void dispose(true);
   };
@@ -85,10 +98,11 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
   };
   signal?.addEventListener('abort', abort, { once: true });
 
-  const paint = async (pageNumber: number, parent: HTMLElement): Promise<HTMLCanvasElement> => {
+  const paint = async (pageNumber: number, parent: HTMLElement, wrapPage: boolean): Promise<HTMLCanvasElement> => {
     signal?.throwIfAborted();
     const page = await wait(pdf!.getPage(pageNumber));
     let canvas: HTMLCanvasElement | undefined;
+    let wrapper: HTMLDivElement | undefined;
     try {
       signal?.throwIfAborted();
       const baseViewport = page.getViewport({ scale: 1 });
@@ -116,7 +130,21 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       const canvasContext = canvas.getContext('2d');
       if (!canvasContext) throw new Error('PDF rendering requires a 2D canvas context');
       canvases.add(canvas);
-      parent.append(canvas);
+      let host = parent;
+      if (wrapPage) {
+        wrapper = document.createElement('div');
+        wrapper.className = 'r-preview-pdf-page';
+        wrapper.style.cssText = 'position:relative;margin:0 auto;flex-shrink:0;';
+        wrapper.style.width = `${viewport.width}px`;
+        wrapper.style.maxWidth = zoom > 1 ? 'none' : '100%';
+        wrapper.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
+        pageWrappers.add(wrapper);
+        wrapper.append(canvas);
+        parent.append(wrapper);
+        host = wrapper;
+      } else {
+        parent.append(canvas);
+      }
       renderTask = page.render({
         canvas,
         canvasContext,
@@ -125,9 +153,29 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
       });
       await wait(renderTask.promise);
       renderTask = undefined;
+      signal?.throwIfAborted();
+      if (options.textLayer !== false) {
+        const textLayerDiv = document.createElement('div');
+        textLayerDiv.className = 'r-preview-pdf-text-layer textLayer';
+        textLayerDiv.style.setProperty('--total-scale-factor', String(viewport.scale));
+        host.append(textLayerDiv);
+        textLayerTask = new TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textLayerDiv,
+          viewport,
+        });
+        await wait(textLayerTask.render());
+        textLayerTask = undefined;
+      }
       return canvas;
     } catch (error) {
+      textLayerTask?.cancel();
+      textLayerTask = undefined;
       if (canvas) release(canvas);
+      else if (wrapper) {
+        wrapper.remove();
+        pageWrappers.delete(wrapper);
+      }
       throw error;
     } finally {
       page.cleanup();
@@ -164,15 +212,22 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
     if (!virtual) {
       const eagerCanvases: HTMLCanvasElement[] = [];
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-        eagerCanvases.push(await paint(pageNumber, dom));
+        eagerCanvases.push(await paint(pageNumber, dom, true));
       }
       options.onControls?.({
         setZoom(nextZoom) {
           zoom = Math.min(2, Math.max(0.5, nextZoom));
           for (const canvas of eagerCanvases) {
             const baseWidth = Number(canvas.dataset.baseWidth) || canvas.clientWidth;
-            canvas.style.width = `${baseWidth * zoom}px`;
-            canvas.style.maxWidth = zoom > 1 ? 'none' : '100%';
+            const nextWidth = `${baseWidth * zoom}px`;
+            const nextMaxWidth = zoom > 1 ? 'none' : '100%';
+            canvas.style.width = nextWidth;
+            canvas.style.maxWidth = nextMaxWidth;
+            const wrapper = canvas.parentElement;
+            if (wrapper instanceof HTMLDivElement && pageWrappers.has(wrapper)) {
+              wrapper.style.width = nextWidth;
+              wrapper.style.maxWidth = nextMaxWidth;
+            }
           }
         },
       });
@@ -216,7 +271,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
         page.cleanup();
         const placeholder = document.createElement('div');
         placeholder.dataset.pdfPage = String(pageNumber);
-        placeholder.style.cssText = 'max-width:100%;height:auto;flex-shrink:0;margin:0 auto;';
+        placeholder.style.cssText = 'position:relative;max-width:100%;height:auto;flex-shrink:0;margin:0 auto;';
         placeholder.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
         widths.push(viewport.width);
         placeholder.style.width = `${Math.min(dom.clientWidth || viewport.width, viewport.width)}px`;
@@ -275,7 +330,7 @@ export const renderPdf = async (file: File, options: RenderOptions): Promise<voi
             activePage = index;
             const paintingLayout = layoutVersion;
             try {
-              const canvas = await paint(index + 1, placeholders[index]);
+              const canvas = await paint(index + 1, placeholders[index], false);
               if (paintingLayout === layoutVersion && selected.has(index) && !signal!.aborted && !disposal) {
                 rendered.set(index, canvas);
               } else {

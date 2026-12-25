@@ -144,6 +144,20 @@ const doc = document.querySelector<HTMLElement & { readonly: boolean }>('#doc')!
 doc.readonly = false; // switches to editable mode in place
 ```
 
+### Inline Embedded Mode (`display="inline"`)
+
+Embed the viewer directly inside a layout panel or split-pane instead of opening a full-screen dialog. Combine with `toolbar="false"`, `downloadable="false"`, or `text-layer="false"` to tailor the chrome:
+
+```html
+<r-preview
+  src="/reports/q4.pdf"
+  display="inline"
+  pdf-mode="virtual"
+  downloadable="false"
+  style="height: 640px"
+></r-preview>
+```
+
 ### Programmatic Control & Events (`load` / `error`)
 
 ```ts
@@ -182,14 +196,18 @@ The root namespace (`import { preview } from '@ranui/preview'`), `@ranui/preview
 
 ## API Reference
 
-| Attribute / property   | Default                        | Behavior                                                                                                    |
-| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `src`                  | unset                          | PDF, DOCX, PPTX, XLSX, or XLS URL; setting it opens the preview                                             |
-| `baseUrl` / `baseurl`  | `https://edit.chaxus.com`      | Office editor deployment URL, including a path/query if needed                                              |
-| `readonly`             | `false`                        | Opt-in Office read-only mode; empty attribute or property `true` enables it; `readonly="false"` disables it |
-| `closeable`            | enabled                        | Set `closeable="false"` to hide the close control and disable `Escape` dismissal                            |
-| `pdfMode` / `pdf-mode` | `eager`                        | PDF rendering mode: all pages (`eager`), or opt-in viewport rendering (`virtual`)                           |
-| `label`                | trigger text or “Preview file” | Accessible name (`aria-label`) of the trigger                                                               |
+| Attribute / property       | Default                        | Behavior                                                                                                    |
+| -------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `src`                      | unset                          | PDF, DOCX, PPTX, XLSX, or XLS URL; setting it opens the preview                                             |
+| `display`                  | `modal`                        | `modal` full-screen dialog, or `inline` embedded viewer inside the element                                  |
+| `baseUrl` / `baseurl`      | `https://edit.chaxus.com`      | Office editor deployment URL, including a path/query if needed                                              |
+| `readonly`                 | `false`                        | Opt-in Office read-only mode; empty attribute or property `true` enables it; `readonly="false"` disables it |
+| `closeable`                | enabled                        | Set `closeable="false"` to hide the close control and disable `Escape` dismissal                            |
+| `downloadable`             | enabled                        | Set `downloadable="false"` to hide the toolbar download button                                              |
+| `toolbar`                  | enabled                        | Set `toolbar="false"` to hide the top viewer toolbar (useful with `display="inline"`)                       |
+| `pdfMode` / `pdf-mode`     | `eager`                        | PDF rendering mode: all pages (`eager`), or opt-in viewport rendering (`virtual`)                           |
+| `textLayer` / `text-layer` | `true`                         | Render selectable transparent text layer over PDF canvases; set `text-layer="false"` for canvas-only        |
+| `label`                    | trigger text or “Preview file” | Accessible name (`aria-label`) of the trigger                                                               |
 
 - `src`, `label`, `baseUrl`, and `closeable` retain their string property contracts; `readonly` is a boolean property; `pdfMode` accepts `'eager' | 'virtual'`. Use HTML attributes before registration completes.
 - `load` fires once when all PDF pages finish painting (`eager`), the initial viewport and buffer finish painting (`virtual`), or the Office editor confirms opening.
@@ -219,6 +237,7 @@ Default PDF preview never creates an Office iframe, and registering an idle comp
 
 ## Compatibility and Migration
 
+- **0.5.0** adds `display="inline"` embedded viewer mode, selectable PDF `TextLayer` (controlled via `text-layer`), and configurable `toolbar` and `downloadable` attributes plus `Ctrl/Cmd + / - / 0` zoom shortcuts in inline mode.
 - **0.4.0** adds the unified viewer toolbar (file badge, filename, Office `Read-only` pill, download, PDF page indicator and `50%–200%` zoom controls), O(log N) virtual PDF scrolling, `Content-Disposition` / parameterized MIME support, and upgrades `pdfjs-dist` to 6.5.438 and `ranuts` to 0.5.8.
 - **0.3.0** preserves eager PDF completion, adds optional `virtual` rendering, keeps the active Office editor intact on UI and `readonly` changes, and removes the unused `ranui` dependency and obsolete style transformer.
 - **0.2.0** preserves automatic `r-preview` registration and URL attributes while adding manual registration and opt-in `readonly` mode. It replaces vendored PDF.js 3.2 with 6.4. Evergreen Chromium, Firefox, and WebKit are verified in CI. Node.js 24+ is required for development/build tooling.

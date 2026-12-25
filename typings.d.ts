@@ -4,8 +4,12 @@ import type { PreviewElement } from './components/preview/core.js';
 export interface PreviewAttributes {
   src?: string;
   closeable?: boolean | string;
+  downloadable?: boolean | string;
+  toolbar?: boolean | string;
   readonly?: boolean | string;
   'pdf-mode'?: 'eager' | 'virtual';
+  'text-layer'?: boolean | string;
+  display?: 'modal' | 'inline';
   baseUrl?: string;
   baseurl?: string;
   label?: string;
